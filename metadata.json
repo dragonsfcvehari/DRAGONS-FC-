@@ -1,0 +1,6 @@
+{
+  "name": "DRAGONS FC",
+  "description": "Official football club hub for DRAGONS FC featuring squad statistics, club and player milestones, match results, tournaments, head-to-head records, discipline fines, news, live visitor chat, and club administration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

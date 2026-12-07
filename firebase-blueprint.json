@@ -1,0 +1,205 @@
+{
+  "entities": {
+    "ClubSettings": {
+      "title": "ClubSettings",
+      "description": "Official club identity, branding, theme, and historical trophy baseline.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "slogan": { "type": "string", "maxLength": 140 },
+        "estDate": { "type": "string", "maxLength": 40 },
+        "homeGround": { "type": "string", "maxLength": 100 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "theme": {
+          "type": "string",
+          "enum": ["crimson-obsidian", "ember-gold", "steel-blood", "pitch-emerald", "imperial-parchment"]
+        },
+        "trophiesManual": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slogan", "estDate", "homeGround", "logoUrl", "theme", "trophiesManual"]
+    },
+    "ClubMeta": {
+      "title": "ClubMeta",
+      "description": "One-time starter data initialization sentinel.",
+      "type": "object",
+      "properties": {
+        "seeded": { "type": "boolean" },
+        "seededAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seeded", "seededAt"]
+    },
+    "Player": {
+      "title": "Player",
+      "description": "Registered squad member profile and baseline stats.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "age": { "type": "number" },
+        "positions": { "type": "array" },
+        "jerseyNumber": { "type": "number" },
+        "leadershipRole": { "type": "string", "enum": ["none", "captain", "vice_captain"] },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "baseStats": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "age", "positions", "jerseyNumber", "baseStats", "createdAt"]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Logged external or inter-club match with goals, cards, lineup, and shootout.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gameNumber": { "type": "number" },
+        "date": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "matchScope": { "type": "string", "enum": ["external", "interclub"] },
+        "teamAName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "teamBName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tournamentId": { "type": "string", "maxLength": 128 },
+        "tournamentName": { "type": "string", "maxLength": 100 },
+        "stageLabel": { "type": "string", "maxLength": 60 },
+        "homeScore": { "type": "number" },
+        "awayScore": { "type": "number" },
+        "decidedByPenalties": { "type": "boolean" },
+        "penaltyWinnerSide": { "type": "string", "enum": ["home", "away"] },
+        "penaltyShootout": { "type": "array" },
+        "goals": { "type": "array" },
+        "cards": { "type": "array" },
+        "lineupPlayerIds": { "type": "array" },
+        "cleanSheetPlayerIds": { "type": "array" },
+        "motmPlayerId": { "type": "string", "maxLength": 128 },
+        "motmPlayerName": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["id", "gameNumber", "date", "matchScope", "teamAName", "teamBName", "homeScore", "awayScore", "decidedByPenalties", "penaltyShootout", "goals", "cards", "lineupPlayerIds", "cleanSheetPlayerIds"]
+    },
+    "Tournament": {
+      "title": "Tournament",
+      "description": "Club tournament or series with teams, status, fixtures, and awards.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "format": { "type": "string", "enum": ["single_series", "tri_series", "league", "knockout", "group_knockout"] },
+        "scope": { "type": "string", "enum": ["external", "interclub"] },
+        "teams": { "type": "array" },
+        "status": { "type": "string", "enum": ["ongoing", "completed"] },
+        "startDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "clubPlacement": { "type": "string", "enum": ["1st", "2nd", "3rd", "participated"] },
+        "otherFixtures": { "type": "array" },
+        "awards": { "type": "object" }
+      },
+      "required": ["id", "name", "format", "scope", "teams", "status", "startDate", "otherFixtures", "awards"]
+    },
+    "ManualFine": {
+      "title": "ManualFine",
+      "description": "Discipline fine issued for absence or inappropriate behavior.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "reason": { "type": "string", "enum": ["inappropriate_behavior", "no_show"] },
+        "amount": { "type": "number" },
+        "opponentTeam": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "gameNumber": { "type": "number" },
+        "date": { "type": "string", "minLength": 1, "maxLength": 20 }
+      },
+      "required": ["id", "playerId", "playerName", "reason", "amount", "opponentTeam", "gameNumber", "date"]
+    },
+    "PaidFine": {
+      "title": "PaidFine",
+      "description": "Record marking an auto-linked or manual discipline fine as paid.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "paidAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "paidAt"]
+    },
+    "NewsPost": {
+      "title": "NewsPost",
+      "description": "Official club news announcement published by an administrator.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "body", "authorName", "authorUid", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Public DRAGONS DISCORD community chat message (no PII stored).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "isAdmin": { "type": "boolean" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "senderName", "senderUid", "isAdmin", "text", "createdAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "PII-protected admin email authorization record.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "grantedBy": { "type": "string", "format": "email", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "grantedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/club/settings": {
+      "schema": { "$ref": "#/entities/ClubSettings" },
+      "description": "Single document holding official club profile settings and theme."
+    },
+    "/club/meta": {
+      "schema": { "$ref": "#/entities/ClubMeta" },
+      "description": "Sentinel document tracking one-time starter dataset initialization."
+    },
+    "/players/{playerId}": {
+      "schema": { "$ref": "#/entities/Player" },
+      "description": "Squad roster players."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchRecord" },
+      "description": "Logged match records."
+    },
+    "/tournaments/{tournamentId}": {
+      "schema": { "$ref": "#/entities/Tournament" },
+      "description": "Tournaments and series records."
+    },
+    "/manualFines/{fineId}": {
+      "schema": { "$ref": "#/entities/ManualFine" },
+      "description": "Manual behavior and absence discipline fines."
+    },
+    "/paidFines/{fineId}": {
+      "schema": { "$ref": "#/entities/PaidFine" },
+      "description": "Payment receipts keyed by fineId."
+    },
+    "/news/{postId}": {
+      "schema": { "$ref": "#/entities/NewsPost" },
+      "description": "Club news articles."
+    },
+    "/chat/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Community chat messages in DRAGONS DISCORD."
+    },
+    "/admins/{emailId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Authorized admin email allowlist (PII-isolated)."
+    }
+  }
+}
