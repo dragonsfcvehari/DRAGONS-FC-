@@ -85,7 +85,8 @@ export const PlayersSection: React.FC = () => {
   };
 
   const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
     setUploadingPhoto(true);
     setFormErr(null);
@@ -96,6 +97,7 @@ export const PlayersSection: React.FC = () => {
       setFormErr(err instanceof Error ? err.message : 'Photo upload failed.');
     } finally {
       setUploadingPhoto(false);
+      input.value = '';
     }
   };
 

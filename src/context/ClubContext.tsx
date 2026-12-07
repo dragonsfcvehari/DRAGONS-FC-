@@ -148,13 +148,16 @@ function stripUndefined<T>(value: T): T {
   return value;
 }
 
-async function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('Failed to read image file'));
-    reader.readAsDataURL(file);
-  });
+function getImageExtension(file: File): string {
+  const nameExt = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (nameExt && nameExt.length <= 10) {
+    return nameExt === 'jpeg' ? 'jpg' : nameExt;
+  }
+  const mimeSub = file.type.split('/')[1]?.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (mimeSub && mimeSub.length <= 10) {
+    return mimeSub === 'jpeg' ? 'jpg' : mimeSub;
+  }
+  return 'jpg';
 }
 
 async function resolveAuthSession(user: User | null): Promise<AuthSession> {
@@ -531,21 +534,47 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [session, loadClubFromFirestore]);
 
   const uploadImageFile = useCallback(async (file: File) => {
-    const dataUrl = await fileToDataUrl(file);
-    const idToken = auth.currentUser ? await auth.currentUser.getIdToken() : '';
-    const res = await fetch('/api/upload', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
-      },
-      body: JSON.stringify({ dataUrl }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || `Upload failed (${res.status})`);
+    if (!file || file.size === 0) {
+      throw new Error('Please choose a valid non-empty image file.');
     }
-    return String(data.url);
+    const idToken = auth.currentUser ? await auth.currentUser.getIdToken() : '';
+    const chunkSize = 4 * 1024 * 1024; // 4 MB raw binary chunks, supports any total photo size
+    const totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
+    const uploadId = createSafeId('img');
+    const ext = getImageExtension(file);
+
+    let uploadedUrl = '';
+    for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
+      const start = chunkIndex * chunkSize;
+      const end = Math.min(file.size, start + chunkSize);
+      const chunkBlob = file.slice(start, end);
+      const params = new URLSearchParams({
+        uploadId,
+        chunkIndex: String(chunkIndex),
+        totalChunks: String(totalChunks),
+        ext,
+      });
+      const res = await fetch(`/api/upload/chunk?${params.toString()}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+        },
+        body: chunkBlob,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || `Upload failed (${res.status})`);
+      }
+      if (data.url) {
+        uploadedUrl = String(data.url);
+      }
+    }
+
+    if (!uploadedUrl) {
+      throw new Error('Upload completed without returning an image URL.');
+    }
+    return uploadedUrl;
   }, []);
 
   const updateSettings = useCallback(

@@ -88,14 +88,93 @@ async function verifyFirebaseIdToken(token: string | undefined): Promise<{ uid: 
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '8mb' }));
-  app.use('/uploads', express.static(UPLOAD_DIR));
+
+  app.use(
+    '/uploads',
+    (_req, res, next) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      next();
+    },
+    express.static(UPLOAD_DIR)
+  );
+
+  // Unlimited-size chunked binary image upload (verified Firebase authenticated users)
+  app.post(
+    '/api/upload/chunk',
+    express.raw({ type: '*/*', limit: '10mb' }),
+    async (req, res) => {
+      const authHeader = req.headers.authorization;
+      const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined;
+      const verifiedUser = await verifyFirebaseIdToken(token);
+      if (!verifiedUser) {
+        res.status(401).json({ error: 'Verified Firebase sign-in required to upload images.' });
+        return;
+      }
+
+      const uploadId = String(req.query.uploadId || '');
+      const chunkIndex = Number(req.query.chunkIndex);
+      const totalChunks = Number(req.query.totalChunks);
+      const rawExt = String(req.query.ext || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const safeExt = rawExt === 'jpeg' ? 'jpg' : rawExt || 'jpg';
+
+      if (!/^[a-zA-Z0-9_-]{8,64}$/.test(uploadId)) {
+        res.status(400).json({ error: 'Invalid upload identifier.' });
+        return;
+      }
+      if (
+        !Number.isInteger(chunkIndex) ||
+        !Number.isInteger(totalChunks) ||
+        chunkIndex < 0 ||
+        totalChunks < 1 ||
+        chunkIndex >= totalChunks
+      ) {
+        res.status(400).json({ error: 'Invalid upload chunk parameters.' });
+        return;
+      }
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+        res.status(400).json({ error: 'Empty image upload chunk.' });
+        return;
+      }
+
+      const tempPath = path.join(UPLOAD_DIR, `tmp_${uploadId}.part`);
+      try {
+        if (chunkIndex === 0) {
+          fs.writeFileSync(tempPath, req.body);
+        } else {
+          if (!fs.existsSync(tempPath)) {
+            res.status(400).json({ error: 'Upload session expired or missing initial chunk.' });
+            return;
+          }
+          fs.appendFileSync(tempPath, req.body);
+        }
+
+        if (chunkIndex === totalChunks - 1) {
+          const filename = `${crypto.randomUUID()}.${safeExt}`;
+          fs.renameSync(tempPath, path.join(UPLOAD_DIR, filename));
+          res.json({ url: `/uploads/${filename}` });
+          return;
+        }
+
+        res.json({ ok: true, chunkIndex });
+      } catch (err) {
+        if (fs.existsSync(tempPath)) {
+          fs.unlinkSync(tempPath);
+        }
+        res.status(500).json({
+          error: err instanceof Error ? err.message : 'Failed to store uploaded image.',
+        });
+      }
+    }
+  );
+
+  app.use(express.json({ limit: '50mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
   });
 
-  // Image upload endpoint (verified Firebase authenticated users)
+  // Legacy data-URL image upload endpoint (no size limit)
   app.post('/api/upload', async (req, res) => {
     const authHeader = req.headers.authorization;
     const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined;
@@ -106,17 +185,14 @@ async function startServer() {
     }
 
     const dataUrl = String(req.body?.dataUrl || '');
-    const match = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=]+)$/);
+    const match = dataUrl.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/);
     if (!match) {
-      res.status(400).json({ error: 'Invalid image format. Please upload PNG, JPG, or WebP.' });
+      res.status(400).json({ error: 'Invalid image format.' });
       return;
     }
-    const ext = match[1] === 'jpeg' ? 'jpg' : match[1];
+    const rawExt = match[1].toLowerCase().replace(/[^a-z0-9]/g, '');
+    const ext = rawExt === 'jpeg' ? 'jpg' : rawExt || 'jpg';
     const buffer = Buffer.from(match[2], 'base64');
-    if (buffer.length > 5 * 1024 * 1024) {
-      res.status(400).json({ error: 'Image size must be under 5MB.' });
-      return;
-    }
     const filename = `${crypto.randomUUID()}.${ext}`;
     fs.writeFileSync(path.join(UPLOAD_DIR, filename), buffer);
     res.json({ url: `/uploads/${filename}` });
