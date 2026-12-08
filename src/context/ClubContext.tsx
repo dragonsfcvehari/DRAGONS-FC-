@@ -154,16 +154,106 @@ function stripUndefined<T>(value: T): T {
   return value;
 }
 
-function getImageExtension(file: File): string {
-  const nameExt = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (nameExt && nameExt.length <= 10) {
-    return nameExt === 'jpeg' ? 'jpg' : nameExt;
+const MAX_IMAGE_DATA_URL_LENGTH = 250000;
+const TARGET_IMAGE_DATA_URL_LENGTH = 180000;
+
+async function loadImageSource(file: File): Promise<{
+  width: number;
+  height: number;
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+  cleanup: () => void;
+}> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      return {
+        width: bitmap.width,
+        height: bitmap.height,
+        draw: (ctx, w, h) => ctx.drawImage(bitmap, 0, 0, w, h),
+        cleanup: () => bitmap.close(),
+      };
+    } catch {
+      // Fallback to HTMLImageElement below
+    }
   }
-  const mimeSub = file.type.split('/')[1]?.toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (mimeSub && mimeSub.length <= 10) {
-    return mimeSub === 'jpeg' ? 'jpg' : mimeSub;
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Unable to decode this image file. Please try JPG, PNG, or WebP.'));
+      el.src = objectUrl;
+    });
+    return {
+      width: img.naturalWidth || img.width,
+      height: img.naturalHeight || img.height,
+      draw: (ctx, w, h) => ctx.drawImage(img, 0, 0, w, h),
+      cleanup: () => URL.revokeObjectURL(objectUrl),
+    };
+  } catch (err) {
+    URL.revokeObjectURL(objectUrl);
+    throw err;
   }
-  return 'jpg';
+}
+
+async function compressImageToDataUrl(file: File): Promise<string> {
+  if (!file || file.size === 0) {
+    throw new Error('Please choose a valid non-empty image file.');
+  }
+
+  const source = await loadImageSource(file);
+  try {
+    let maxDim = 720;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Canvas is unavailable in this browser.');
+    }
+
+    const encodeAt = (mime: 'image/webp' | 'image/jpeg', quality: number) =>
+      canvas.toDataURL(mime, quality);
+
+    const qualities = [0.84, 0.72, 0.6, 0.48, 0.36];
+    for (let scaleAttempt = 0; scaleAttempt < 4; scaleAttempt++) {
+      const scale = Math.min(1, maxDim / Math.max(source.width, source.height, 1));
+      const targetW = Math.max(1, Math.round(source.width * scale));
+      const targetH = Math.max(1, Math.round(source.height * scale));
+      canvas.width = targetW;
+      canvas.height = targetH;
+      ctx.clearRect(0, 0, targetW, targetH);
+      source.draw(ctx, targetW, targetH);
+
+      for (const quality of qualities) {
+        let dataUrl = encodeAt('image/webp', quality);
+        if (!dataUrl.startsWith('data:image/webp')) {
+          dataUrl = encodeAt('image/jpeg', quality);
+        }
+        if (dataUrl.length <= TARGET_IMAGE_DATA_URL_LENGTH) {
+          return dataUrl;
+        }
+      }
+      maxDim = Math.round(maxDim * 0.7);
+    }
+
+    const fallback = encodeAt('image/jpeg', 0.3);
+    if (fallback.length > MAX_IMAGE_DATA_URL_LENGTH) {
+      throw new Error('Image could not be compressed small enough for storage.');
+    }
+    return fallback;
+  } finally {
+    source.cleanup();
+  }
+}
+
+function validateImageUrlLength(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  const trimmed = url.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.length > MAX_IMAGE_DATA_URL_LENGTH) {
+    throw new Error('Image data exceeds maximum allowed size.');
+  }
+  return trimmed;
 }
 
 async function resolveAuthSession(user: User | null): Promise<AuthSession> {
@@ -540,57 +630,18 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [session, loadClubFromFirestore]);
 
   const uploadImageFile = useCallback(async (file: File) => {
-    if (!file || file.size === 0) {
-      throw new Error('Please choose a valid non-empty image file.');
-    }
-    const idToken = auth.currentUser ? await auth.currentUser.getIdToken() : '';
-    const chunkSize = 4 * 1024 * 1024; // 4 MB raw binary chunks, supports any total photo size
-    const totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
-    const uploadId = createSafeId('img');
-    const ext = getImageExtension(file);
-
-    let uploadedUrl = '';
-    for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
-      const start = chunkIndex * chunkSize;
-      const end = Math.min(file.size, start + chunkSize);
-      const chunkBlob = file.slice(start, end);
-      const params = new URLSearchParams({
-        uploadId,
-        chunkIndex: String(chunkIndex),
-        totalChunks: String(totalChunks),
-        ext,
-      });
-      const res = await fetch(`/api/upload/chunk?${params.toString()}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/octet-stream',
-          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
-        },
-        body: chunkBlob,
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || `Upload failed (${res.status})`);
-      }
-      if (data.url) {
-        uploadedUrl = String(data.url);
-      }
-    }
-
-    if (!uploadedUrl) {
-      throw new Error('Upload completed without returning an image URL.');
-    }
-    return uploadedUrl;
+    return compressImageToDataUrl(file);
   }, []);
 
   const updateSettings = useCallback(
     async (settings: ClubSettings) => {
+      const sanitizedLogo = validateImageUrlLength(settings.logoUrl) || DEFAULT_CLUB_SETTINGS.logoUrl;
       const sanitized: ClubSettings = {
         name: String(settings.name || 'DRAGONS FC').trim().slice(0, 60) || 'DRAGONS FC',
         slogan: String(settings.slogan ?? '').trim().slice(0, 140),
         estDate: String(settings.estDate ?? '').trim().slice(0, 40),
         homeGround: String(settings.homeGround ?? '').trim().slice(0, 100),
-        logoUrl: String(settings.logoUrl || DEFAULT_CLUB_SETTINGS.logoUrl).trim().slice(0, 500),
+        logoUrl: sanitizedLogo,
         theme: settings.theme || 'crimson-obsidian',
         trophiesManual: {
           first: Math.max(0, Number(settings.trophiesManual?.first) || 0),
@@ -638,7 +689,7 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
             : ['CM'],
         jerseyNumber: Math.max(1, Math.min(99, Number(player.jerseyNumber) || 10)),
         leadershipRole: role,
-        photoUrl: player.photoUrl ? String(player.photoUrl).trim().slice(0, 500) : undefined,
+        photoUrl: validateImageUrlLength(player.photoUrl),
         baseStats: {
           goals: Math.max(0, Number(player.baseStats?.goals) || 0),
           assists: Math.max(0, Number(player.baseStats?.assists) || 0),
@@ -704,8 +755,8 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
 
       if (player.photoUrl !== undefined) {
-        const trimmed = player.photoUrl ? String(player.photoUrl).trim().slice(0, 500) : '';
-        updates.photoUrl = trimmed ? trimmed : deleteField();
+        const validated = validateImageUrlLength(player.photoUrl);
+        updates.photoUrl = validated ? validated : deleteField();
       }
 
       batch.update(doc(firestoreDb, 'players', id), updates);
@@ -974,7 +1025,7 @@ export const ClubProvider: React.FC<{ children: React.ReactNode }> = ({ children
         id,
         title: String(payload.title).trim().slice(0, 140),
         body: String(payload.body).trim().slice(0, 4000),
-        photoUrl: payload.photoUrl ? String(payload.photoUrl).trim().slice(0, 500) : undefined,
+        photoUrl: validateImageUrlLength(payload.photoUrl),
         authorName: (session.displayName || 'DRAGON').slice(0, 60),
         authorUid: uid,
         createdAt: serverTimestamp(),

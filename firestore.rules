@@ -46,7 +46,7 @@ service cloud.firestore {
         && data.slogan is string && data.slogan.size() <= 140
         && data.estDate is string && data.estDate.size() <= 40
         && data.homeGround is string && data.homeGround.size() <= 100
-        && data.logoUrl is string && data.logoUrl.size() <= 500
+        && data.logoUrl is string && data.logoUrl.size() <= 250000
         && data.theme in ['crimson-obsidian', 'ember-gold', 'steel-blood', 'pitch-emerald', 'imperial-parchment']
         && data.trophiesManual is map
         && data.trophiesManual.keys().hasAll(['first', 'second', 'third'])
@@ -73,7 +73,7 @@ service cloud.firestore {
         && data.positions is list && data.positions.size() >= 1 && data.positions.size() <= 12 && data.positions[0] is string
         && data.jerseyNumber is number && data.jerseyNumber >= 1 && data.jerseyNumber <= 99
         && (!('leadershipRole' in data) || data.leadershipRole in ['none', 'captain', 'vice_captain'])
-        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 250000))
         && data.baseStats is map
         && data.baseStats.keys().hasAll(['goals', 'assists', 'gamesPlayed', 'hatTricks', 'motm', 'penaltiesScored', 'yellowCards', 'redCards', 'cleanSheets'])
         && data.baseStats.keys().hasOnly(['goals', 'assists', 'gamesPlayed', 'hatTricks', 'motm', 'penaltiesScored', 'yellowCards', 'redCards', 'cleanSheets'])
@@ -147,7 +147,7 @@ service cloud.firestore {
         && isValidId(data.id)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
         && data.body is string && data.body.size() >= 1 && data.body.size() <= 4000
-        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 250000))
         && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
         && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
         && data.createdAt is timestamp;

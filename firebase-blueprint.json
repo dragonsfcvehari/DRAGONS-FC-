@@ -9,7 +9,7 @@
         "slogan": { "type": "string", "maxLength": 140 },
         "estDate": { "type": "string", "maxLength": 40 },
         "homeGround": { "type": "string", "maxLength": 100 },
-        "logoUrl": { "type": "string", "maxLength": 500 },
+        "logoUrl": { "type": "string", "maxLength": 250000 },
         "theme": {
           "type": "string",
           "enum": ["crimson-obsidian", "ember-gold", "steel-blood", "pitch-emerald", "imperial-parchment"]
@@ -40,7 +40,7 @@
         "positions": { "type": "array" },
         "jerseyNumber": { "type": "number" },
         "leadershipRole": { "type": "string", "enum": ["none", "captain", "vice_captain"] },
-        "photoUrl": { "type": "string", "maxLength": 500 },
+        "photoUrl": { "type": "string", "maxLength": 250000 },
         "baseStats": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
@@ -127,7 +127,7 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "title": { "type": "string", "minLength": 1, "maxLength": 140 },
         "body": { "type": "string", "minLength": 1, "maxLength": 4000 },
-        "photoUrl": { "type": "string", "maxLength": 500 },
+        "photoUrl": { "type": "string", "maxLength": 250000 },
         "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
         "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" }
